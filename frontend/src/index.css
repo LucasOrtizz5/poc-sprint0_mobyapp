@@ -1,0 +1,48 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap');
+
+:root {
+  --bg: #f2f8ff;
+  --text: #1f344a;
+  --heading-color: #12263a;
+  --brand-strong: #1c7d6f;
+  --panel: #f8fcff;
+  --border-soft: #c9d9ea;
+  --font-body: 'Space Grotesk', sans-serif;
+  --font-heading: 'Source Serif 4', serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  color: var(--text);
+  font-family: var(--font-body);
+  background:
+    radial-gradient(circle at 10% 10%, rgba(33, 88, 255, 0.16), transparent 36%),
+    radial-gradient(circle at 80% 18%, rgba(28, 173, 152, 0.16), transparent 44%),
+    var(--bg);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  color: var(--heading-color);
+  line-height: 1.15;
+  margin: 0 0 10px;
+}
+
+h1 {
+  font-size: clamp(2rem, 4vw, 3.1rem);
+}
+
+h2 {
+  font-size: clamp(1.35rem, 3vw, 1.75rem);
+}
+
+p {
+  margin: 0;
+}

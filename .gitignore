@@ -6,6 +6,7 @@ backend/node_modules/
 # Build outputs
 frontend/dist/
 backend/dist/
+imagenes/
 
 # Env and secrets
 .env

@@ -211,61 +211,197 @@
   margin-top: 18px;
 }
 
-.week-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.day-column {
+.timeline-shell {
+  margin-top: 10px;
   border: 1px solid #d8e2ee;
   border-radius: 12px;
   background: #ffffff;
-  padding: 10px;
-  min-height: 160px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.timeline-grid {
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: 8px;
+  grid-template-columns: 84px 1fr;
+  min-width: 1000px;
 }
 
-.day-column-title {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  text-transform: capitalize;
-  font-weight: 700;
-  color: var(--heading-color);
+.timeline-top-spacer {
+  height: 52px;
+  border-bottom: 1px solid #d8e2ee;
 }
 
-.day-column-title small {
-  color: #5f7388;
-}
-
-.day-events {
+.timeline-days .timeline-top-spacer {
   display: grid;
-  gap: 8px;
-  align-content: start;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
-.event {
-  border: 1px solid #d8e2ee;
-  border-radius: 8px;
-  padding: 8px 10px;
-  text-decoration: none;
-  color: var(--text);
+.timeline-hours {
+  border-right: 1px solid #d8e2ee;
   background: #f9fcff;
 }
 
-.event p {
-  margin: 0 0 4px;
-  color: var(--heading-color);
-  font-weight: 600;
-  font-size: 0.92rem;
+.timeline-hour-cell {
+  font-size: 0.78rem;
+  color: #5f7388;
+  padding: 6px 8px;
+  border-bottom: 1px solid #e7eef5;
+  text-align: right;
 }
 
-.event small {
-  font-size: 0.78rem;
+.timeline-days {
+  min-width: 0;
+}
+
+.timeline-day-label {
+  border-right: 1px solid #e7eef5;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-transform: capitalize;
+}
+
+.timeline-day-label:last-child {
+  border-right: none;
+}
+
+.timeline-day-label strong {
+  color: var(--heading-color);
+  font-size: 0.9rem;
+}
+
+.timeline-day-label small {
+  color: #5f7388;
+}
+
+.timeline-body {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.timeline-day-column {
+  position: relative;
+  border-right: 1px solid #e7eef5;
+  background: linear-gradient(to bottom, #fcfeff 0%, #f7fbff 100%);
+}
+
+.timeline-day-column:last-child {
+  border-right: none;
+}
+
+.timeline-hour-line {
+  border-bottom: 1px solid #e7eef5;
+}
+
+.timeline-event {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  border-radius: 8px;
+  border: 1px solid #8bc8bd;
+  background: rgba(28, 125, 111, 0.16);
+  color: #123f38;
+  text-decoration: none;
+  padding: 8px 8px 6px;
+  overflow: visible;
+  z-index: 2;
+  min-height: 46px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+}
+
+.timeline-event p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.3;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-event small {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-event.all-day {
+  border-style: dashed;
+}
+
+.task-form {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1.4fr 1fr auto;
+  gap: 8px;
+}
+
+.task-form input,
+.task-editing input {
+  border: 1px solid #c9d9ea;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+
+.tasks-list {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.task-item {
+  border: 1px solid #d8e2ee;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.task-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.task-content {
+  display: grid;
+  gap: 4px;
+}
+
+.task-title {
+  margin: 0;
+  color: var(--heading-color);
+  font-weight: 600;
+}
+
+.task-title.done {
+  text-decoration: line-through;
+  color: #6d8195;
+}
+
+.task-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.button.small {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.task-editing {
+  display: grid;
+  gap: 6px;
 }
 
 .muted {
@@ -320,6 +456,23 @@
 
   .week-grid {
     grid-template-columns: 1fr;
+  }
+
+  .timeline-grid {
+    grid-template-columns: 70px 1fr;
+    min-width: 760px;
+  }
+
+  .task-form {
+    grid-template-columns: 1fr;
+  }
+
+  .task-item {
+    grid-template-columns: 1fr;
+  }
+
+  .task-actions {
+    justify-content: flex-start;
   }
 }
 

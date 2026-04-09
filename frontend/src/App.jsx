@@ -6,13 +6,18 @@ const CONTENTFUL_SPACE_ID = import.meta.env.VITE_CONTENTFUL_SPACE_ID
 const CONTENTFUL_ENVIRONMENT = import.meta.env.VITE_CONTENTFUL_ENVIRONMENT || 'master'
 const CONTENTFUL_ACCESS_TOKEN = import.meta.env.VITE_CONTENTFUL_ACCESS_TOKEN
 const CONTENTFUL_CONTENT_TYPE = import.meta.env.VITE_CONTENTFUL_CONTENT_TYPE
+const HOUR_HEIGHT = 64
+const WORKDAY_START_HOUR = 8
+const WORKDAY_END_HOUR = 17
+
+const isDateOnly = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value)
 
 const formatDate = (value) => {
   if (!value) {
     return 'Sin fecha'
   }
 
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  if (isDateOnly(value)) {
     const [year, month, day] = value.split('-').map(Number)
     return new Date(year, month - 1, day).toLocaleDateString('es-AR', {
       dateStyle: 'medium',
@@ -23,6 +28,27 @@ const formatDate = (value) => {
     dateStyle: 'medium',
     timeStyle: 'short',
   })
+}
+
+const formatEventTimeRange = (start, end, isAllDay) => {
+  if (isAllDay || !start) {
+    return 'Todo el dia'
+  }
+
+  const startDate = new Date(start)
+  const endDate = end ? new Date(end) : new Date(startDate.getTime() + 60 * 60 * 1000)
+
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return 'Horario no disponible'
+  }
+
+  const options = {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }
+
+  return `${startDate.toLocaleTimeString('es-AR', options)} - ${endDate.toLocaleTimeString('es-AR', options)}`
 }
 
 const buildAssetMap = (items = []) => {
@@ -44,8 +70,15 @@ function App() {
 
   const [user, setUser] = useState(null)
   const [events, setEvents] = useState([])
+  const [tasks, setTasks] = useState([])
   const [authError, setAuthError] = useState('')
   const [avatarBroken, setAvatarBroken] = useState(false)
+  const [tasksError, setTasksError] = useState('')
+  const [newTaskTitle, setNewTaskTitle] = useState('')
+  const [newTaskNotes, setNewTaskNotes] = useState('')
+  const [editingTaskId, setEditingTaskId] = useState(null)
+  const [editingTitle, setEditingTitle] = useState('')
+  const [editingNotes, setEditingNotes] = useState('')
 
   const missingContentfulVars = useMemo(() => {
     return [
@@ -77,6 +110,7 @@ function App() {
     try {
       const response = await fetch(`${BACKEND_BASE}/api/calendar/events?maxResults=50`, {
         credentials: 'include',
+        cache: 'no-store',
       })
 
       if (!response.ok) {
@@ -91,6 +125,27 @@ function App() {
       setEvents(data.events || [])
     } catch {
       setAuthError('No pude obtener eventos de Google Calendar.')
+    }
+  }
+
+  const fetchTasks = async () => {
+    try {
+      const response = await fetch(`${BACKEND_BASE}/api/tasks`, {
+        credentials: 'include',
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        setTasksError(errorData.details || 'No pude obtener tasks de Google.')
+        setTasks([])
+        return
+      }
+
+      const data = await response.json()
+      setTasksError('')
+      setTasks(data.tasks || [])
+    } catch {
+      setTasksError('No pude obtener tasks de Google.')
     }
   }
 
@@ -147,6 +202,119 @@ function App() {
 
     setUser(null)
     setEvents([])
+    setTasks([])
+  }
+
+  const handleCreateTask = async (event) => {
+    event.preventDefault()
+
+    if (!newTaskTitle.trim()) {
+      return
+    }
+
+    try {
+      const response = await fetch(`${BACKEND_BASE}/api/tasks`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: newTaskTitle.trim(),
+          notes: newTaskNotes.trim(),
+        }),
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        setTasksError(errorData.details || 'No pude crear la task.')
+        return
+      }
+
+      setNewTaskTitle('')
+      setNewTaskNotes('')
+      await fetchTasks()
+    } catch {
+      setTasksError('No pude crear la task.')
+    }
+  }
+
+  const startEditingTask = (task) => {
+    setEditingTaskId(task.id)
+    setEditingTitle(task.title)
+    setEditingNotes(task.notes || '')
+  }
+
+  const cancelEditingTask = () => {
+    setEditingTaskId(null)
+    setEditingTitle('')
+    setEditingNotes('')
+  }
+
+  const handleUpdateTask = async (taskId, payload) => {
+    try {
+      const response = await fetch(`${BACKEND_BASE}/api/tasks/${taskId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        setTasksError(errorData.details || 'No pude actualizar la task.')
+        return false
+      }
+
+      setTasksError('')
+      await fetchTasks()
+      return true
+    } catch {
+      setTasksError('No pude actualizar la task.')
+      return false
+    }
+  }
+
+  const handleSaveTask = async (task) => {
+    const updated = await handleUpdateTask(task.id, {
+      title: editingTitle.trim() || task.title,
+      notes: editingNotes,
+      status: task.status,
+    })
+
+    if (updated) {
+      cancelEditingTask()
+    }
+  }
+
+  const handleToggleTaskStatus = async (task) => {
+    await handleUpdateTask(task.id, {
+      title: task.title,
+      notes: task.notes,
+      status: task.status === 'completed' ? 'needsAction' : 'completed',
+    })
+  }
+
+  const handleDeleteTask = async (taskId) => {
+    try {
+      const response = await fetch(`${BACKEND_BASE}/api/tasks/${taskId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        setTasksError(errorData.details || 'No pude eliminar la task.')
+        return
+      }
+
+      setTasksError('')
+      await fetchTasks()
+    } catch {
+      setTasksError('No pude eliminar la task.')
+    }
   }
 
   const scrollCards = (direction) => {
@@ -181,7 +349,7 @@ function App() {
       return ''
     }
 
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    if (isDateOnly(value)) {
       return value
     }
 
@@ -216,22 +384,69 @@ function App() {
     })
   }, [])
 
-  const eventsByWeekday = useMemo(() => {
+  const hourSlots = useMemo(() => {
+    const length = WORKDAY_END_HOUR - WORKDAY_START_HOUR
+
+    return Array.from({ length }).map((_, index) => {
+      const hour = WORKDAY_START_HOUR + index
+      const hourDate = new Date()
+      hourDate.setHours(hour, 0, 0, 0)
+
+      return {
+        hour,
+        label: hourDate.toLocaleTimeString('es-AR', {
+          hour: 'numeric',
+          minute: '2-digit',
+        }),
+      }
+    })
+  }, [])
+
+  const positionedEventsByDay = useMemo(() => {
+    const workdayStartMinutes = WORKDAY_START_HOUR * 60
+    const workdayEndMinutes = WORKDAY_END_HOUR * 60
     const map = new Map(weekdayColumns.map((column) => [column.key, []]))
 
     events.forEach((event) => {
-      const key = toLocalDateKey(event.start)
-      if (map.has(key)) {
-        map.get(key).push(event)
+      const dayKey = toLocalDateKey(event.start)
+      if (!map.has(dayKey)) {
+        return
       }
+
+      if (isDateOnly(event.start)) {
+        const startMinutes = workdayStartMinutes
+        map.get(dayKey).push({
+          ...event,
+          startMinutes,
+          endMinutes: startMinutes + 45,
+          isAllDay: true,
+        })
+        return
+      }
+
+      const startDate = new Date(event.start)
+      const endDate = event.end ? new Date(event.end) : new Date(startDate.getTime() + 60 * 60 * 1000)
+
+      const startMinutes = startDate.getHours() * 60 + startDate.getMinutes()
+      const rawEndMinutes = endDate.getHours() * 60 + endDate.getMinutes()
+      const endMinutes = Math.max(startMinutes + 20, rawEndMinutes)
+      const clippedStart = Math.max(startMinutes, workdayStartMinutes)
+      const clippedEnd = Math.min(endMinutes, workdayEndMinutes)
+
+      if (clippedEnd <= clippedStart) {
+        return
+      }
+
+      map.get(dayKey).push({
+        ...event,
+        startMinutes: clippedStart,
+        endMinutes: clippedEnd,
+        isAllDay: false,
+      })
     })
 
-    map.forEach((dayEvents, key) => {
-      dayEvents.sort((a, b) => {
-        const aTime = new Date(a.start || key).getTime()
-        const bTime = new Date(b.start || key).getTime()
-        return aTime - bTime
-      })
+    map.forEach((dayEvents) => {
+      dayEvents.sort((a, b) => a.startMinutes - b.startMinutes)
     })
 
     return map
@@ -250,7 +465,11 @@ function App() {
   useEffect(() => {
     if (user) {
       fetchEvents()
+      fetchTasks()
+      return
     }
+
+    return undefined
   }, [user])
 
   useEffect(() => {
@@ -315,7 +534,7 @@ function App() {
       </section>
 
       <section className="panel">
-        <h2>2. Login Google + Calendar</h2>
+        <h2>2. Login Google, Calendar y Tasks</h2>
         {authError && <p className="error">{authError}</p>}
 
         {!user ? (
@@ -348,33 +567,143 @@ function App() {
               Cerrar sesion
             </button>
 
-            <h3 className="calendar-title">Eventos de esta semana</h3>
-            <div className="week-grid">
-              {weekdayColumns.map((column) => {
-                const dayEvents = eventsByWeekday.get(column.key) || []
-
-                return (
-                  <article key={column.key} className="day-column">
-                    <p className="day-column-title">
-                      <span>{column.weekdayLabel}</span>
-                      <small>{column.dayLabel}</small>
-                    </p>
-
-                    <div className="day-events">
-                      {dayEvents.length > 0 ? (
-                        dayEvents.map((event) => (
-                          <a key={event.id} className="event" href={event.htmlLink || '#'} target="_blank" rel="noreferrer">
-                            <p>{event.summary}</p>
-                            <small>{formatDate(event.start)}</small>
-                          </a>
-                        ))
-                      ) : (
-                        <p className="muted">Sin eventos</p>
-                      )}
+            <h3 className="calendar-title">Agenda semanal por hora</h3>
+            <div className="timeline-shell">
+              <div className="timeline-grid">
+                <aside className="timeline-hours">
+                  <div className="timeline-top-spacer" />
+                  {hourSlots.map((slot) => (
+                    <div key={slot.hour} className="timeline-hour-cell" style={{ height: `${HOUR_HEIGHT}px` }}>
+                      {slot.label}
                     </div>
-                  </article>
-                )
-              })}
+                  ))}
+                </aside>
+
+                <div className="timeline-days">
+                  <div className="timeline-top-spacer">
+                    {weekdayColumns.map((column) => (
+                      <div key={column.key} className="timeline-day-label">
+                        <strong>{column.weekdayLabel}</strong>
+                        <small>{column.dayLabel}</small>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="timeline-body">
+                    {weekdayColumns.map((column) => {
+                      const dayEvents = positionedEventsByDay.get(column.key) || []
+
+                      return (
+                        <div key={column.key} className="timeline-day-column" style={{ minHeight: `${hourSlots.length * HOUR_HEIGHT}px` }}>
+                          {hourSlots.map((slot) => (
+                            <div key={`${column.key}-${slot.hour}`} className="timeline-hour-line" style={{ height: `${HOUR_HEIGHT}px` }} />
+                          ))}
+
+                          {dayEvents.map((event) => {
+                            const top = ((event.startMinutes - WORKDAY_START_HOUR * 60) / 60) * HOUR_HEIGHT
+                            const height = Math.max(((event.endMinutes - event.startMinutes) / 60) * HOUR_HEIGHT, 46)
+
+                            return (
+                              <a
+                                key={event.id}
+                                className={`timeline-event ${event.isAllDay ? 'all-day' : ''}`}
+                                href={event.htmlLink || '#'}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ top: `${top}px`, height: `${height}px` }}
+                              >
+                                <p>{event.summary}</p>
+                                <small>{formatEventTimeRange(event.start, event.end, event.isAllDay)}</small>
+                              </a>
+                            )
+                          })}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <h3 className="calendar-title">Google Tasks (ABM)</h3>
+            {tasksError && <p className="error">{tasksError}</p>}
+
+            <form className="task-form" onSubmit={handleCreateTask}>
+              <input
+                type="text"
+                placeholder="Nueva task"
+                value={newTaskTitle}
+                onChange={(event) => setNewTaskTitle(event.target.value)}
+                required
+              />
+              <input
+                type="text"
+                placeholder="Notas (opcional)"
+                value={newTaskNotes}
+                onChange={(event) => setNewTaskNotes(event.target.value)}
+              />
+              <button type="submit" className="button">
+                Crear
+              </button>
+            </form>
+
+            <div className="tasks-list">
+              {tasks.length === 0 && <p className="muted">No hay tasks todavia.</p>}
+
+              {tasks.map((task) => (
+                <article key={task.id} className="task-item">
+                  <label className="task-check">
+                    <input
+                      type="checkbox"
+                      checked={task.status === 'completed'}
+                      onChange={() => handleToggleTaskStatus(task)}
+                    />
+                    <span>{task.status === 'completed' ? 'Hecha' : 'Pendiente'}</span>
+                  </label>
+
+                  {editingTaskId === task.id ? (
+                    <div className="task-editing">
+                      <input
+                        type="text"
+                        value={editingTitle}
+                        onChange={(event) => setEditingTitle(event.target.value)}
+                      />
+                      <input
+                        type="text"
+                        value={editingNotes}
+                        onChange={(event) => setEditingNotes(event.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="task-content">
+                      <p className={task.status === 'completed' ? 'task-title done' : 'task-title'}>{task.title}</p>
+                      {task.notes && <small>{task.notes}</small>}
+                    </div>
+                  )}
+
+                  <div className="task-actions">
+                    {editingTaskId === task.id ? (
+                      <>
+                        <button type="button" className="button small" onClick={() => handleSaveTask(task)}>
+                          Guardar
+                        </button>
+                        <button type="button" className="button ghost small" onClick={cancelEditingTask}>
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button type="button" className="button small" onClick={() => startEditingTask(task)}>
+                          Editar
+                        </button>
+                        <button type="button" className="button ghost small" onClick={() => handleDeleteTask(task.id)}>
+                          Eliminar
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              ))}
             </div>
           </div>
         )}

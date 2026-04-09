@@ -116,6 +116,7 @@ app.get(
       'https://www.googleapis.com/auth/userinfo.profile',
       'https://www.googleapis.com/auth/userinfo.email',
       'https://www.googleapis.com/auth/calendar.readonly',
+      'https://www.googleapis.com/auth/tasks',
     ],
     accessType: 'offline',
     prompt: 'consent',
@@ -201,11 +202,157 @@ app.get('/api/calendar/events', ensureAuth, async (req, res) => {
       htmlLink: event.htmlLink || null,
     }));
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.json({ events });
   } catch (error) {
     const googleMessage = error?.response?.data?.error?.message;
     res.status(500).json({
       error: 'Unable to fetch calendar events',
+      details: googleMessage || error.message,
+    });
+  }
+});
+
+const getDefaultTaskListId = async (tasksClient) => {
+  const taskListsResponse = await tasksClient.tasklists.list({ maxResults: 100 });
+  const taskLists = taskListsResponse.data.items || [];
+
+  if (taskLists.length > 0) {
+    return taskLists[0].id;
+  }
+
+  const createdList = await tasksClient.tasklists.insert({
+    requestBody: { title: 'Mis tareas' },
+  });
+
+  return createdList.data.id;
+};
+
+app.get('/api/tasks', ensureAuth, async (req, res) => {
+  try {
+    const oauth2Client = createOAuthClient(req.user.accessToken, req.user.refreshToken);
+    const tasksClient = google.tasks({ version: 'v1', auth: oauth2Client });
+    const tasklist = await getDefaultTaskListId(tasksClient);
+
+    const response = await tasksClient.tasks.list({
+      tasklist,
+      maxResults: 100,
+      showCompleted: true,
+      showHidden: false,
+    });
+
+    const tasks = (response.data.items || []).map((task) => ({
+      id: task.id,
+      title: task.title || 'Sin titulo',
+      notes: task.notes || '',
+      due: task.due || null,
+      status: task.status || 'needsAction',
+      updated: task.updated || null,
+    }));
+
+    res.json({ tasklistId: tasklist, tasks });
+  } catch (error) {
+    const googleMessage = error?.response?.data?.error?.message;
+    res.status(500).json({
+      error: 'Unable to fetch tasks',
+      details: googleMessage || error.message,
+    });
+  }
+});
+
+app.post('/api/tasks', ensureAuth, async (req, res) => {
+  try {
+    const { title, notes = '', due = null } = req.body;
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: 'Title is required' });
+    }
+
+    const oauth2Client = createOAuthClient(req.user.accessToken, req.user.refreshToken);
+    const tasksClient = google.tasks({ version: 'v1', auth: oauth2Client });
+    const tasklist = await getDefaultTaskListId(tasksClient);
+
+    const response = await tasksClient.tasks.insert({
+      tasklist,
+      requestBody: {
+        title: title.trim(),
+        notes,
+        due,
+      },
+    });
+
+    res.status(201).json({
+      id: response.data.id,
+      title: response.data.title || 'Sin titulo',
+      notes: response.data.notes || '',
+      due: response.data.due || null,
+      status: response.data.status || 'needsAction',
+      updated: response.data.updated || null,
+    });
+  } catch (error) {
+    const googleMessage = error?.response?.data?.error?.message;
+    res.status(500).json({
+      error: 'Unable to create task',
+      details: googleMessage || error.message,
+    });
+  }
+});
+
+app.patch('/api/tasks/:taskId', ensureAuth, async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const { title, notes, due, status } = req.body;
+
+    const oauth2Client = createOAuthClient(req.user.accessToken, req.user.refreshToken);
+    const tasksClient = google.tasks({ version: 'v1', auth: oauth2Client });
+    const tasklist = await getDefaultTaskListId(tasksClient);
+
+    const response = await tasksClient.tasks.patch({
+      tasklist,
+      task: taskId,
+      requestBody: {
+        title,
+        notes,
+        due,
+        status,
+      },
+    });
+
+    res.json({
+      id: response.data.id,
+      title: response.data.title || 'Sin titulo',
+      notes: response.data.notes || '',
+      due: response.data.due || null,
+      status: response.data.status || 'needsAction',
+      updated: response.data.updated || null,
+    });
+  } catch (error) {
+    const googleMessage = error?.response?.data?.error?.message;
+    res.status(500).json({
+      error: 'Unable to update task',
+      details: googleMessage || error.message,
+    });
+  }
+});
+
+app.delete('/api/tasks/:taskId', ensureAuth, async (req, res) => {
+  try {
+    const { taskId } = req.params;
+
+    const oauth2Client = createOAuthClient(req.user.accessToken, req.user.refreshToken);
+    const tasksClient = google.tasks({ version: 'v1', auth: oauth2Client });
+    const tasklist = await getDefaultTaskListId(tasksClient);
+
+    await tasksClient.tasks.delete({
+      tasklist,
+      task: taskId,
+    });
+
+    res.status(204).send();
+  } catch (error) {
+    const googleMessage = error?.response?.data?.error?.message;
+    res.status(500).json({
+      error: 'Unable to delete task',
       details: googleMessage || error.message,
     });
   }
